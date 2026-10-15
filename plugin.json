@@ -1,0 +1,31 @@
+{
+  "id": "nodebb-plugin-video-exception",
+  "name": "Video Upload Exceptions",
+  "description": "Allows selected users and groups to upload approved video extensions while preserving global upload restrictions.",
+  "library": "./library.js",
+  "templates": "templates",
+  "scss": [
+    "./public/scss/admin.scss"
+  ],
+  "modules": {
+    "../admin/plugins/video-exception.js": "./public/lib/admin.js"
+  },
+  "hooks": [
+    {
+      "hook": "static:app.preload",
+      "method": "init"
+    },
+    {
+      "hook": "static:app.load",
+      "method": "addAdminPage"
+    },
+    {
+      "hook": "static:api.routes",
+      "method": "addApiRoutes"
+    },
+    {
+      "hook": "filter:admin.header.build",
+      "method": "addAdminNavigation"
+    }
+  ]
+}
