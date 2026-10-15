@@ -1,0 +1,18 @@
+{
+  "allowedUserIds": [],
+  "videoExtensions": [
+    ".mp4",
+    ".m4v",
+    ".mkv",
+    ".avi",
+    ".mov",
+    ".wmv",
+    ".webm",
+    ".flv",
+    ".mpg",
+    ".mpeg",
+    ".3gp",
+    ".3g2",
+    ".ogv"
+  ]
+}
