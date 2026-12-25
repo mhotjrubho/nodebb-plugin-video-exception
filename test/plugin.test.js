@@ -9,6 +9,10 @@ const path = require('node:path');
 // Minimal stand-ins for the NodeBB modules that the plugin uses.
 const sets = new Map();
 const objects = new Map();
+const sorted = new Map();
+const zset = key => sorted.get(key) || sorted.set(key, new Map()).get(key);
+const ordered = key => [...zset(key)].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1)).map(item => item[0]);
+const range = (list, start, stop) => list.slice(start, stop === -1 ? undefined : stop + 1);
 const set = key => sets.get(key) || sets.set(key, new Set()).get(key);
 const lists = { allowed: [], blocked: [] };
 const members = {};
@@ -21,7 +25,15 @@ const mocks = {
         setAdd: async (key, value) => { set(key).add(String(value)); },
         setRemove: async (key, value) => { set(key).delete(String(value)); },
         getObject: async key => objects.get(key) || null,
-        setObject: async (key, data) => { objects.set(key, { ...objects.get(key), ...data }); }
+        setObject: async (key, data) => { objects.set(key, { ...objects.get(key), ...data }); },
+        getObjects: async keys => keys.map(key => objects.get(key) || null),
+        delete: async (key) => { objects.delete(key); },
+        deleteAll: async (keys) => { keys.forEach(key => objects.delete(key)); },
+        sortedSetAdd: async (key, score, value) => { zset(key).set(value, score); },
+        sortedSetRemove: async (key, value) => { [].concat(value).forEach(item => zset(key).delete(item)); },
+        sortedSetCard: async key => zset(key).size,
+        getSortedSetRange: async (key, start, stop) => range(ordered(key), start, stop),
+        getSortedSetRevRange: async (key, start, stop) => range(ordered(key).reverse(), start, stop)
     },
     './src/file': {
         allowedExtensions: () => lists.allowed.slice(),
@@ -38,6 +50,11 @@ const mocks = {
             return seen;
         }
     },
+    './src/controllers/helpers': {
+        formatApiResponse: (status, res, error) => ({ status, message: error.message })
+    },
+    './src/notifications': {},
+    './src/user': {},
     winston: { info() {}, warn() {}, error() {} }
 };
 const originalRequire = require.main.require;
@@ -45,6 +62,8 @@ require.main.require = id => mocks[id] || originalRequire.call(require.main, id)
 
 const Store = require('../lib/store');
 const Uploads = require('../lib/uploads');
+const Access = require('../lib/access');
+const Player = require('../lib/player');
 const uploads = mocks['./src/controllers/uploads'];
 Uploads.install();
 Uploads.install();
@@ -52,42 +71,105 @@ Uploads.install();
 test.beforeEach(() => {
     sets.clear();
     objects.clear();
+    sorted.clear();
     lists.allowed = [];
     lists.blocked = [];
     Object.keys(members).forEach(name => delete members[name]);
 });
 
+const headers = {};
+const send = (uid, name, cid) => uploads.uploadPost(
+    { uid, files: [{ name }], body: { cid } },
+    { set: (key, value) => { headers[key] = value; } }
+);
+
 test('an empty allowed list stays empty, so other files keep working', async () => {
     lists.blocked = ['.mp4', '.exe'];
     await Store.addUid(5);
-    const result = await uploads.uploadPost({ uid: 5 }, {});
-    assert.deepEqual(result, { allowed: [], blocked: ['.exe'] });
+    assert.deepEqual(await send(5, 'a.mp4'), { allowed: [], blocked: ['.exe'] });
+    assert.deepEqual(await send(5, 'a.png'), { allowed: [], blocked: ['.mp4', '.exe'] });
 });
 
 test('video extensions are added to a non-empty allowed list', async () => {
     lists.allowed = ['.png'];
     await Store.addUid(5);
     await Store.setExtensions(['.mp4']);
-    assert.deepEqual((await uploads.uploadPost({ uid: 5 }, {})).allowed, ['.png', '.mp4']);
+    assert.deepEqual((await send(5, 'a.mp4')).allowed, ['.png', '.mp4']);
 });
 
 test('parallel uploads do not share the permission', async () => {
     lists.blocked = ['.mp4'];
     await Store.addUid(5);
-    const [exempt, regular, guest] = await Promise.all([5, 6, 0].map(uid => uploads.uploadPost({ uid }, {})));
+    const [exempt, regular, guest] = await Promise.all([send(5, 'a.MP4'), send(6, 'a.mp4'), send(0, 'a.mp4')]);
     assert.deepEqual(exempt.blocked, []);
-    assert.deepEqual(regular.blocked, ['.mp4']);
-    assert.deepEqual(guest.blocked, ['.mp4']);
+    assert.equal(regular.status, 403);
+    assert.equal(guest.status, 403);
+});
+
+test('a refusal uses the custom message', async () => {
+    lists.blocked = ['.mp4'];
+    await Store.setSettings({ blockMessage: 'custom' });
+    assert.deepEqual(await send(6, 'a.mp4'), { status: 403, message: 'custom' });
+    assert.equal(headers['x-video-permission'], 'open');
+});
+
+test('a permission can be limited by date and category', async () => {
+    await Store.addUid(5, { expires: Date.now() - 1, cids: [] });
+    assert.equal(await Access.canUpload(5, []), false);
+    await Store.addUid(5, { expires: Date.now() + 60000, cids: [2, 3] });
+    assert.equal(await Access.canUpload(5, [2]), true);
+    assert.equal(await Access.canUpload(5, [2, 4]), false);
+    assert.equal(await Access.canUpload(5, []), false);
+});
+
+test('a permission from version 1.3 has no limits', async () => {
+    set('nodebb-plugin-video-exception:v1:users').add('5');
+    assert.equal(await Access.canUpload(5, []), true);
+});
+
+test('blocking a user wins over a personal and a group permission', async () => {
+    members.team = [5];
+    await Store.addUid(5);
+    await Store.addGroup('team');
+    await Store.block(5);
+    assert.equal(await Access.canUpload(5, []), false);
+    await Store.unblock(5);
+    assert.equal(await Access.canUpload(5, []), true);
+});
+
+test('removing a permission also removes its limits', async () => {
+    await Store.addUid(5, { expires: 1, cids: [2] });
+    await Store.removeUid(5);
+    assert.deepEqual(await Store.getLimits('user', 5), { expires: 0, cids: [] });
+});
+
+test('the log keeps the latest 1000 entries', async () => {
+    for (let i = 0; i < 1005; i += 1) await Store.addLog('uploads', { name: i });
+    const { total, entries } = await Store.getLog('uploads', 1, 25);
+    assert.equal(total, 1000);
+    assert.equal(entries.length, 25);
+    assert.equal(objects.size, 1000);
+});
+
+test('a player is added only to videos of this forum', () => {
+    const video = html => (Player.addPlayers(html, 'https://forum.example/sub').match(/<video/g) || []).length;
+    assert.equal(video('<a href="/sub/assets/uploads/files/a.mp4">a</a>'), 1);
+    assert.equal(video('<a rel="x" href="https://forum.example/sub/assets/uploads/files/a.webm">a</a>'), 1);
+    assert.equal(video('<a href="https://other.example/sub/assets/uploads/files/a.mp4">a</a>'), 0);
+    assert.equal(video('<a href="//other.example/sub/assets/uploads/files/a.mp4">a</a>'), 0);
+    assert.equal(video('<a href="/sub/assets/uploads/files/a.avi">a</a>'), 0);
+    assert.equal(video('<a href="/sub/assets/uploads/files/../../x.mp4">a</a>'), 0);
 });
 
 test('group members are allowed and a rename keeps the permission', async () => {
     members.old = [7];
     members.new = [7];
-    await Store.addGroup('old');
-    assert.equal(await Uploads.isExempt(7), true);
-    assert.equal(await Uploads.isExempt(8), false);
+    await Store.addGroup('old', { expires: 0, cids: [2] });
+    assert.equal(await Access.canUpload(7, [2]), true);
+    assert.equal(await Access.canUpload(8, []), false);
     assert.equal(await Store.renameGroup('old', 'new'), true);
     assert.deepEqual(await Store.getGroups(), ['new']);
+    assert.deepEqual(await Store.getLimits('group', 'new'), { expires: 0, cids: [2] });
     assert.equal(await Store.renameGroup('unrelated', 'other'), false);
     assert.deepEqual(await Store.getGroups(), ['new']);
 });

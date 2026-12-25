@@ -6,10 +6,14 @@
 
 **תוספים ← הרשאות סרטונים** בלוח הניהול. הגישה למנהלי הפורום בלבד.
 
-- **משתמשים וקבוצות:** מוסיפים דרך החיפוש ומסירים מהרשימה. הרשאה לקבוצה חלה גם על מי שיצטרף אליה בהמשך. קבוצות מערכת אינן נתמכות.
-- **סיומות וידאו:** לוחצים על סיומת כדי להפעיל או לכבות אותה, ואפשר להוסיף סיומות וידאו מוכרות נוספות.
+- **מורשים:** מחפשים משתמש או קבוצה, רואים מיד אם הם מורשים ולמה, ומוסיפים, עורכים או חוסמים. לכל הרשאה אפשר לקבוע תאריך סיום וקטגוריות. חסימה של משתמש גוברת על הרשאה דרך קבוצה. קבוצות מערכת אינן נתמכות.
+- **בקשות:** משתמשים שביקשו הרשאה. האישור או הדחייה נשלחים אליהם כהתראה.
+- **יומן העלאות והיסטוריה:** מי העלה איזה סרטון, ואיזה מנהל שינה הרשאות. בכל יומן נשמרות 1,000 הרשומות האחרונות.
+- **הגדרות:** סיומות הווידאו, נגן בתוך הפוסט, בקשות הרשאה ונוסח ההודעה למי שאין לו הרשאה.
 
-ההרשאה חלה רק על העלאת קבצים בפוסטים. מגבלת הגודל והרשאות ההעלאה הרגילות ממשיכות לחול, ותמונות פרופיל, תמונות נושא והעלאות מלוח הניהול אינן מושפעות.
+ההרשאה חלה רק על העלאת קבצים בפוסטים. מגבלת הגודל והרשאות ההעלאה הרגילות ממשיכות לחול.
+
+**הגבלה לפי קטגוריה** נבדקת בזמן ההעלאה, לפי הקטגוריה שבה נכתב הפוסט. היא לא מונעת ממשתמש להעתיק אחר כך את הקישור לקטגוריה אחרת.
 
 ## שדרוג מגרסה 1.2.0 ומטה
 
@@ -18,7 +22,7 @@
 ```bash
 ./nodebb stop
 cp node_modules/nodebb-plugin-video-exception/config.json ./video-exception-backup.json
-npm install "git+https://github.com/mhotjrubho/nodebb-plugin-video-exception.git#v1.3.1" --save
+npm install "git+https://github.com/mhotjrubho/nodebb-plugin-video-exception.git#v1.4.0" --save
 cp ./video-exception-backup.json node_modules/nodebb-plugin-video-exception/config.json
 ./nodebb build
 ./nodebb start
@@ -31,7 +35,7 @@ cp ./video-exception-backup.json node_modules/nodebb-plugin-video-exception/conf
 ## התקנה חדשה
 
 ```bash
-npm install "git+https://github.com/mhotjrubho/nodebb-plugin-video-exception.git#v1.3.1" --save
+npm install "git+https://github.com/mhotjrubho/nodebb-plugin-video-exception.git#v1.4.0" --save
 ./nodebb activate nodebb-plugin-video-exception
 ./nodebb build
 ./nodebb restart
@@ -44,6 +48,15 @@ npm install "git+https://github.com/mhotjrubho/nodebb-plugin-video-exception.git
 בדיקות: `npm test`
 
 ## שינויים
+
+### 1.4.0
+
+- עמוד ניהול קומפקטי עם לשוניות.
+- הרשאה עם תאריך סיום, הרשאה לפי קטגוריה וחסימת משתמש.
+- בדיקת משתמש מתוך החיפוש, וקישורים לעמודי המשתמש והקבוצה.
+- יומן העלאות והיסטוריית הרשאות.
+- בקשת הרשאה מתוך הפורום, התראות על אישור ודחייה, והודעת חסימה בנוסח שלכם.
+- נגן וידאו בתוך הפוסט ל־mp4, m4v, webm, ogv ו־mov.
 
 ### 1.3.1
 
