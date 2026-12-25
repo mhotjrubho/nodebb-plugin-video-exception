@@ -1,37 +1,58 @@
 # NodeBB Video Upload Exceptions
 
-Version 1.2.0. Intended for NodeBB 4.16.x.
+תוסף ל־NodeBB 4.16 ומעלה (בסדרה 4) שמאפשר למשתמשים ולקבוצות נבחרים להעלות סרטונים בפוסטים, גם כשסיומות הווידאו חסומות לכל השאר.
 
-The plugin keeps video file extensions blocked globally and allows an exception for selected individual users and selected groups.
+## עמוד הניהול
 
-## Admin interface
+**תוספים ← הרשאות סרטונים** בלוח הניהול. הגישה למנהלי הפורום בלבד.
 
-After installing and activating the plugin, open the NodeBB Admin Control Panel and choose **Video Upload Exceptions** in the plugins menu.
+- **משתמשים וקבוצות:** מוסיפים דרך החיפוש ומסירים מהרשימה. הרשאה לקבוצה חלה גם על מי שיצטרף אליה בהמשך. קבוצות מערכת אינן נתמכות.
+- **סיומות וידאו:** הסיומות שמותר למורשים להעלות. מתקבלות רק סיומות וידאו מוכרות.
 
-The Hebrew ACP interface provides:
+ההרשאה חלה רק על העלאת קבצים בפוסטים. מגבלת הגודל והרשאות ההעלאה הרגילות ממשיכות לחול, ותמונות פרופיל, תמונות נושא והעלאות מלוח הניהול אינן מושפעות.
 
-- A search-as-you-type user picker. Select a real user from the results; no manual UID lookup is needed.
-- A search-as-you-type group picker. Choose an existing group from the results.
-- Separate lists of currently authorized users and groups, counts, refresh, and remove buttons.
-- Responsive RTL styling designed to fit NodeBB's ACP.
-- Group permissions apply to current and future members of that group.
+## שדרוג מגרסה 1.2.0 ומטה
 
-Only administrators may view or change these settings. Built-in/system groups are excluded from selection to avoid accidentally granting a video exception to all registered users or other global groups.
+בגרסאות הישנות רשימת המורשים נשמרה בקובץ `config.json` בתוך תיקיית התוסף, ו־npm מוחק אותה בכל עדכון. **מגבים את הקובץ לפני העדכון ומחזירים אותו לפני ההפעלה.** מריצים מתיקיית NodeBB:
 
-## Install from GitHub
+```bash
+./nodebb stop
+cp node_modules/nodebb-plugin-video-exception/config.json ./video-exception-backup.json
+npm install "git+https://github.com/mhotjrubho/nodebb-plugin-video-exception.git#v1.3.0" --save
+cp ./video-exception-backup.json node_modules/nodebb-plugin-video-exception/config.json
+./nodebb build
+./nodebb start
+```
 
-1. Back up the current NodeBB plugin directory.
-2. Install/update: `npm install git+https://github.com/mhotjrubho/nodebb-plugin-video-exception.git --save`
-3. Run `./nodebb build`, then restart NodeBB.
-4. Open **Extend → Plugins**, activate **Video Upload Exceptions** if necessary, and open its ACP page.
-5. Test with one authorized user, one member of an authorized group, and one regular user before relying on the exception.
+בהפעלה הראשונה הרשימה מועתקת למסד הנתונים, וביומן מופיעה שורה `Imported … users and … groups`. קבוצות שכבר נמחקו מהפורום אינן מועתקות. מהגרסה הזו והלאה אין צורך בגיבוי הקובץ.
 
-Before any command that may stop or restart the forum, stop NodeBB first using `./nodebb stop`.
+אם שכחתם להחזיר את הקובץ, אפשר להעתיק אותו גם אחר כך ולהפעיל מחדש את הפורום.
 
-## Configuration behavior
+## התקנה חדשה
 
-The plugin's `config.json` stores `allowedUserIds`, `allowedGroups`, and `videoExtensions`. Normal management should be done in the ACP; manual editing is not required. Existing v1.0/v1.1 configurations with `allowedUserIds` continue to load.
+```bash
+npm install "git+https://github.com/mhotjrubho/nodebb-plugin-video-exception.git#v1.3.0" --save
+./nodebb activate nodebb-plugin-video-exception
+./nodebb build
+./nodebb restart
+```
 
-The exception is intended only for the regular post-composer upload route. It does not change global upload settings, maximum file sizes, or ordinary upload privileges. Avatar, cover-photo, topic-thumbnail, and ACP uploads remain outside the exception.
+המאגר פרטי, ולכן השרת צריך גישה אליו ב־GitHub.
 
-The implementation wraps functions from NodeBB's internal `src/file` module because NodeBB 4.16.x does not expose a dedicated per-user extension-check hook for this case. Re-test after NodeBB upgrades, as internal APIs can change.
+## איך זה עובד
+
+ל־NodeBB אין נקודת חיבור לבדיקת סיומות לפי משתמש. התוסף עוטף את בקר ההעלאה לפוסטים ואת שתי הפונקציות ב־`src/file` שמחזירות את הסיומות המותרות והחסומות, ומשנה את התשובה רק בזמן העלאה של משתמש מורשה. אלה ממשקים פנימיים, לכן כדאי לבדוק העלאה אחת אחרי כל שדרוג של NodeBB.
+
+בדיקות: `npm test`
+
+## שינויים
+
+### 1.3.0
+
+- תוקן: כשהפורום עובד עם רשימת סיומות חסומות בלבד, משתמש מורשה לא יכול היה להעלות תמונות וקבצים אחרים.
+- תוקן: עדכון דרך npm מחק את רשימת המורשים. הרשימה נשמרת עכשיו במסד הנתונים.
+- אבטחה: מחיקת קבוצה מסירה את ההרשאה שלה. קודם קבוצה חדשה באותו שם קיבלה אותה.
+- תוקן: שינוי שם של קבוצה מורשית ביטל את ההרשאה בשקט.
+- חדש: עריכת סיומות הווידאו מעמוד הניהול.
+- חדש: פעולות ניהול נרשמות ביומן השרת.
+- עמוד ניהול חדש, תאימות מוצהרת ל־NodeBB 4.17 ובדיקות אוטומטיות.
