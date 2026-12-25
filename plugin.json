@@ -23,6 +23,8 @@
     { "hook": "filter:admin.header.build", "method": "addAdminNavigation" },
     { "hook": "filter:uploadStored", "method": "onUploadStored" },
     { "hook": "filter:parse.post", "method": "parsePost", "priority": 20 },
+    { "hook": "action:post.save", "method": "onPostChange" },
+    { "hook": "action:post.edit", "method": "onPostChange" },
     { "hook": "action:group.rename", "method": "onGroupRename" },
     { "hook": "action:groups.destroy", "method": "onGroupsDestroy" },
     { "hook": "action:user.delete", "method": "onUserDelete" }

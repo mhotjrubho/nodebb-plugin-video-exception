@@ -3,11 +3,13 @@
 const nconf = require.main.require('nconf');
 const winston = require.main.require('winston');
 const categories = require.main.require('./src/categories');
+const posts = require.main.require('./src/posts');
 const groups = require.main.require('./src/groups');
 const postCache = require.main.require('./src/posts/cache');
 const routeHelpers = require.main.require('./src/routes/helpers');
 const user = require.main.require('./src/user');
 const Access = require('./lib/access');
+const Held = require('./lib/held');
 const Player = require('./lib/player');
 const Requests = require('./lib/requests');
 const Store = require('./lib/store');
@@ -107,12 +109,24 @@ plugin.addAdminNavigation = function (header) {
 
 plugin.onUploadStored = Uploads.logStored;
 
-plugin.parsePost = function (data) {
+plugin.parsePost = async function (data) {
     const { postData, type } = data;
-    if (playerEnabled && postData && typeof postData.content === 'string' && (!type || type === 'default')) {
-        postData.content = Player.addPlayers(postData.content, nconf.get('url'));
+    if (postData && typeof postData.content === 'string' && (!type || type === 'default')) {
+        try {
+            postData.content = await Player.render(postData.content, nconf.get('url'), playerEnabled);
+        } catch (error) {
+            winston.error('[video-exception] Post was shown without video handling: ' + (error.stack || error));
+        }
     }
     return data;
+};
+
+plugin.onPostChange = async function ({ post }) {
+    try {
+        await Held.attachToPost(post.pid, await posts.getPostField(post.pid, 'content'));
+    } catch (error) {
+        winston.error('[video-exception] Video was not linked to its post: ' + (error.stack || error));
+    }
 };
 
 // Permissions are stored by group name, so they have to follow the group.
@@ -131,6 +145,7 @@ plugin.onGroupsDestroy = async function ({ groups: destroyed }) {
 
 plugin.onUserDelete = async function ({ uid }) {
     await Store.forgetUser(uid);
+    await Held.removeByUser(uid);
 };
 
 plugin.addApiRoutes = async function ({ router, middleware, helpers }) {
@@ -152,12 +167,12 @@ plugin.addApiRoutes = async function ({ router, middleware, helpers }) {
     };
 
     route('get', '/config', async () => {
-        const [uids, names, blocked, requests, settings, tree] = await Promise.all([
-            Store.getUids(), Store.getGroups(), Store.getBlocked(), Store.getRequests(), Store.getSettings(),
+        const [uids, names, blocked, requests, held, settings, tree] = await Promise.all([
+            Store.getUids(), Store.getGroups(), Store.getBlocked(), Store.getRequests(), Store.listHeld(), Store.getSettings(),
             categories.buildForSelectAll(['cid', 'name', 'level', 'disabled'])
         ]);
         const [users, groupsData, userLimits, groupLimits] = await Promise.all([
-            getUsers([...new Set([...uids, ...blocked, ...requests.map(item => item.uid)])]),
+            getUsers([...new Set([...uids, ...blocked, ...requests.map(item => item.uid), ...held.map(item => item.uid)])]),
             names.length ? groups.getGroupsFields(names, ['name', 'displayName', 'slug', 'memberCount']) : [],
             Promise.all(uids.map(uid => Store.getLimits('user', uid))),
             Promise.all(names.map(name => Store.getLimits('group', name)))
@@ -178,6 +193,7 @@ plugin.addApiRoutes = async function ({ router, middleware, helpers }) {
             }),
             blocked: blocked.map(uid => users.get(uid)),
             requests: requests.map(item => ({ ...item, ...users.get(item.uid) })),
+            held: held.map(item => ({ ...item, user: users.get(item.uid) })),
             settings,
             categories: tree.filter(item => Number(item.cid) > 0 && !item.disabled)
                 .map(item => ({ cid: Number(item.cid), name: item.name, level: String(item.level || '') }))
@@ -273,6 +289,49 @@ plugin.addApiRoutes = async function ({ router, middleware, helpers }) {
         return {};
     });
 
+    // The only way to watch a video before it is approved.
+    routeHelpers.setupApiRoute(router, 'get', '/video-exception/held/:name/file', [middleware.ensureLoggedIn, adminOnly], async (req, res) => {
+        const record = await Store.getHeld(req.params.name);
+        if (!record || record.status !== 'pending') {
+            return helpers.formatApiResponse(404, res, new Error('הסרטון כבר טופל.'));
+        }
+        res.set({ 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': 'sandbox' });
+        await new Promise((resolve, reject) => {
+            res.sendFile(record.name, { root: Held.heldFolder(), cacheControl: false }, (error) => {
+                // Players close the connection whenever they have enough data.
+                if (!error || res.headersSent) return resolve();
+                if (error.status !== 404) return reject(error);
+                resolve(helpers.formatApiResponse(404, res, new Error('קובץ הסרטון לא נמצא בשרת.')));
+            });
+        });
+    });
+
+    route('put', '/held/:name', async (req) => {
+        const video = await Held.approve(req.params.name);
+        if (!video) fail(404, 'הסרטון כבר טופל, או שהקובץ לא נמצא בשרת.');
+        const username = await user.getUserField(video.uid, 'username');
+        await record(req.uid, 'approve-video', video.title, 'הועלה על ידי ' + username);
+        await Store.addLog('uploads', {
+            uid: video.uid,
+            name: video.title,
+            size: video.size,
+            url: nconf.get('relative_path') + '/assets/uploads/files/' + video.name,
+            cid: video.cid || ''
+        });
+        await tryNotify(Requests.notifyVideo(video, true, '', req.uid));
+        return {};
+    });
+
+    route('delete', '/held/:name', async (req) => {
+        const reason = String(req.body && req.body.reason || '').trim();
+        if (reason.length > MAX_MESSAGE) fail(400, 'הסיבה ארוכה מדי. אפשר עד ' + MAX_MESSAGE + ' תווים.');
+        const video = await Held.decline(req.params.name);
+        if (!video) fail(404, 'הסרטון כבר טופל.');
+        await record(req.uid, 'decline-video', video.title, 'הועלה על ידי ' + await user.getUserField(video.uid, 'username'));
+        await tryNotify(Requests.notifyVideo(video, false, reason, req.uid));
+        return {};
+    });
+
     route('get', '/log', async (req) => {
         const type = req.query.type === 'history' ? 'history' : 'uploads';
         const page = Math.max(1, Math.min(1000, Number.parseInt(req.query.page, 10) || 1));
@@ -332,6 +391,10 @@ plugin.addApiRoutes = async function ({ router, middleware, helpers }) {
         if (typeof body.requests === 'boolean') {
             next.requests = body.requests ? 'on' : 'off';
             changed.push('בקשות: ' + (body.requests ? 'פעיל' : 'כבוי'));
+        }
+        if (typeof body.approval === 'boolean') {
+            next.approval = body.approval ? 'on' : 'off';
+            changed.push('אישור סרטונים: ' + (body.approval ? 'פעיל' : 'כבוי'));
         }
         if (!changed.length) fail(400, 'לא נשלחה הגדרה לשינוי.');
         await Store.setSettings(next);

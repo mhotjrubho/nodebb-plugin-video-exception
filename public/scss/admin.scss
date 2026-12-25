@@ -202,7 +202,7 @@
 
     .ve-pager { display: flex; align-items: center; justify-content: center; gap: 12px; padding-top: 10px; color: var(--ve-muted); }
 
-    #ve-panel-settings h2:first-child { margin-top: 0; }
+    #ve-panel-settings h2:first-child, #ve-panel-requests h2:first-child { margin-top: 0; }
     .ve-extensions { display: flex; flex-wrap: wrap; gap: 6px; }
     .ve-extension { border-style: dashed; color: var(--ve-muted); }
     .ve-extension.is-on { border-style: solid; border-color: var(--ve-accent); color: var(--ve-accent); }
@@ -220,6 +220,7 @@
 }
 
 .ve-dialog {
+    .ve-preview { display: block; width: 100%; max-height: 60vh; margin-bottom: 8px; border-radius: 8px; background: #000; }
     .ve-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; }
     .ve-categories { max-height: 220px; padding: 4px 10px; overflow-y: auto; border: 1px solid var(--ve-line); border-radius: 7px; }
     .ve-dialog-error { margin: 8px 0 0; color: var(--ve-danger); }

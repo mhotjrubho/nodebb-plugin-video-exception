@@ -7,11 +7,21 @@
 **תוספים ← הרשאות סרטונים** בלוח הניהול. הגישה למנהלי הפורום בלבד.
 
 - **מורשים:** מחפשים משתמש או קבוצה, רואים מיד אם הם מורשים ולמה, ומוסיפים, עורכים או חוסמים. לכל הרשאה אפשר לקבוע תאריך סיום וקטגוריות. חסימה של משתמש גוברת על הרשאה דרך קבוצה. קבוצות מערכת אינן נתמכות.
-- **בקשות:** משתמשים שביקשו הרשאה. האישור או הדחייה נשלחים אליהם כהתראה.
+- **ממתינים:** סרטונים שהועלו בלי הרשאה, עם צפייה, אישור ודחייה, ובקשות להרשאה קבועה. המשתמש מקבל התראה על כל החלטה.
 - **יומן העלאות והיסטוריה:** מי העלה איזה סרטון, ואיזה מנהל שינה הרשאות. בכל יומן נשמרות 1,000 הרשומות האחרונות.
 - **הגדרות:** סיומות הווידאו, נגן בתוך הפוסט, בקשות הרשאה ונוסח ההודעה למי שאין לו הרשאה.
 
 ההרשאה חלה רק על העלאת קבצים בפוסטים. מגבלת הגודל והרשאות ההעלאה הרגילות ממשיכות לחול.
+
+### אישור סרטון בודד
+
+מי שאין לו הרשאה יכול להעלות סרטון ולפרסם את הפוסט כרגיל. בפוסט מופיע "הסרטון ממתין לאישור מנהל", ואחרי האישור הסרטון מוצג באותו מקום בלי העלאה נוספת.
+
+- עד לאישור הקובץ נשמר מחוץ לתיקייה הציבורית, בתיקייה `video-exception-held` שבתיקיית NodeBB, ורק מנהלים יכולים לצפות בו. אם NodeBB רץ ב־Docker או על כמה שרתים, התיקייה צריכה להיות על אחסון קבוע ומשותף.
+- דחייה מוחקת את הקובץ.
+- לכל משתמש יכולים להמתין עד 5 סרטונים בו־זמנית. משתמש חסום אינו יכול להעלות לאישור.
+- אם מותקן תוסף ששומר קבצים בשירות חיצוני (כמו S3), אין העלאה לאישור, כי התוסף היה מפרסם את הקובץ מיד.
+- אפשר לכבות את האפשרות בהגדרות.
 
 **הגבלה לפי קטגוריה** נבדקת בזמן ההעלאה, לפי הקטגוריה שבה נכתב הפוסט. היא לא מונעת ממשתמש להעתיק אחר כך את הקישור לקטגוריה אחרת.
 
@@ -22,7 +32,7 @@
 ```bash
 ./nodebb stop
 cp node_modules/nodebb-plugin-video-exception/config.json ./video-exception-backup.json
-npm install "git+https://github.com/mhotjrubho/nodebb-plugin-video-exception.git#v1.4.0" --save
+npm install "git+https://github.com/mhotjrubho/nodebb-plugin-video-exception.git#v1.5.0" --save
 cp ./video-exception-backup.json node_modules/nodebb-plugin-video-exception/config.json
 ./nodebb build
 ./nodebb start
@@ -35,7 +45,7 @@ cp ./video-exception-backup.json node_modules/nodebb-plugin-video-exception/conf
 ## התקנה חדשה
 
 ```bash
-npm install "git+https://github.com/mhotjrubho/nodebb-plugin-video-exception.git#v1.4.0" --save
+npm install "git+https://github.com/mhotjrubho/nodebb-plugin-video-exception.git#v1.5.0" --save
 ./nodebb activate nodebb-plugin-video-exception
 ./nodebb build
 ./nodebb restart
@@ -48,6 +58,10 @@ npm install "git+https://github.com/mhotjrubho/nodebb-plugin-video-exception.git
 בדיקות: `npm test`
 
 ## שינויים
+
+### 1.5.0
+
+- אישור סרטון בודד: הסרטון נשמר בשרת, חסום לצפייה עד שמנהל מאשר אותו, ואין צורך להעלות אותו שוב.
 
 ### 1.4.0
 
