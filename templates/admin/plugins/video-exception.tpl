@@ -1,135 +1,64 @@
-<div id="video-exception-page" class="ve-page" dir="rtl">
-  <header class="ve-hero">
-    <div class="ve-hero-icon" aria-hidden="true"><i class="fa fa-shield-halved"></i></div>
-    <div class="ve-hero-content">
-      <div class="ve-eyebrow">הגדרות העלאת קבצים</div>
-      <h1>ניהול הרשאות לסרטונים</h1>
-      <p>בחר משתמשים או קבוצות שיוכלו להעלות סרטונים בפוסטים. כל השאר יישארו כפופים לחסימה הכללית של NodeBB.</p>
-    </div>
-    <button id="video-exception-refresh" type="button" class="btn ve-refresh">
-      <i class="fa fa-rotate-left"></i><span>רענון</span>
-    </button>
-  </header>
+<div id="video-exception-page" class="ve-page" dir="rtl" lang="he">
+    <header class="ve-bar">
+        <h1><i class="fa fa-film" aria-hidden="true"></i> הרשאות סרטונים</h1>
+        <ul class="ve-totals">
+            <li><strong data-total="users">0</strong> משתמשים</li>
+            <li><strong data-total="groups">0</strong> קבוצות</li>
+            <li><strong data-total="blocked">0</strong> חסומים</li>
+        </ul>
+        <button type="button" class="ve-refresh" aria-label="רענון" title="רענון"><i class="fa fa-rotate-left" aria-hidden="true"></i></button>
+    </header>
 
-  <div class="ve-stats" aria-label="סיכום הרשאות">
-    <div class="ve-stat-card">
-      <span class="ve-stat-icon ve-stat-users"><i class="fa fa-user-check"></i></span>
-      <div><span class="ve-stat-label">משתמשים מורשים</span><strong id="video-exception-user-count">0</strong></div>
-    </div>
-    <div class="ve-stat-card">
-      <span class="ve-stat-icon ve-stat-groups"><i class="fa fa-users"></i></span>
-      <div><span class="ve-stat-label">קבוצות מורשות</span><strong id="video-exception-group-count">0</strong></div>
-    </div>
-    <div class="ve-stat-card">
-      <span class="ve-stat-icon ve-stat-video"><i class="fa fa-film"></i></span>
-      <div><span class="ve-stat-label">סיומות מאושרות בחריג</span><strong id="video-exception-extension-count">0</strong></div>
-    </div>
-  </div>
-
-  <div id="video-exception-message" class="alert d-none" role="status" aria-live="polite"></div>
-
-  <section class="ve-panel">
-    <div class="ve-section-heading">
-      <div>
-        <span class="ve-section-kicker">ניהול הרשאות</span>
-        <h2>למי לאפשר העלאת סרטונים?</h2>
-        <p>חפש ובחר משתמש או קבוצה קיימים. אין צורך להכיר מזהי UID.</p>
-      </div>
+    <div class="ve-tabs" role="tablist">
+        <button type="button" role="tab" id="ve-tab-access" aria-controls="ve-panel-access" aria-selected="true">מורשים</button>
+        <button type="button" role="tab" id="ve-tab-requests" aria-controls="ve-panel-requests" aria-selected="false">בקשות <span class="ve-badge" data-total="requests" hidden>0</span></button>
+        <button type="button" role="tab" id="ve-tab-uploads" aria-controls="ve-panel-uploads" aria-selected="false">יומן העלאות</button>
+        <button type="button" role="tab" id="ve-tab-history" aria-controls="ve-panel-history" aria-selected="false">היסטוריה</button>
+        <button type="button" role="tab" id="ve-tab-settings" aria-controls="ve-panel-settings" aria-selected="false">הגדרות</button>
     </div>
 
-    <div class="ve-picker-grid">
-      <section class="ve-picker-card" aria-labelledby="ve-user-heading">
-        <div class="ve-picker-title">
-          <span class="ve-picker-icon ve-picker-user"><i class="fa fa-user-plus"></i></span>
-          <div><h3 id="ve-user-heading">משתמש ספציפי</h3><p>הרשאה לחשבון אחד בלבד</p></div>
-        </div>
-        <label for="video-exception-user-search" class="form-label">חיפוש משתמש</label>
-        <div class="ve-search-wrap">
-          <i class="fa fa-magnifying-glass" aria-hidden="true"></i>
-          <input id="video-exception-user-search" type="search" class="form-control" autocomplete="off" maxlength="80" placeholder="הקלד שם משתמש…" aria-controls="video-exception-user-results" aria-expanded="false" />
-        </div>
-        <div class="ve-helper">הקלד לפחות שתי אותיות ובחר משתמש מתוך תוצאות החיפוש.</div>
-        <div id="video-exception-user-results" class="ve-results" role="listbox" aria-label="תוצאות חיפוש משתמשים">
-          <div class="ve-empty-state"><i class="fa fa-magnifying-glass"></i><span>תוצאות החיפוש יוצגו כאן</span></div>
-        </div>
-      </section>
+    <div id="ve-message" class="ve-message" role="status" aria-live="polite" hidden></div>
 
-      <section class="ve-picker-card" aria-labelledby="ve-group-heading">
-        <div class="ve-picker-title">
-          <span class="ve-picker-icon ve-picker-group"><i class="fa fa-users"></i></span>
-          <div><h3 id="ve-group-heading">קבוצה שלמה</h3><p>כל חברי הקבוצה, גם בעתיד</p></div>
+    <section id="ve-panel-access" class="ve-panel" role="tabpanel" aria-labelledby="ve-tab-access">
+        <label for="ve-search" class="ve-label">הוספה, חסימה או בדיקה של משתמש או קבוצה</label>
+        <input id="ve-search" type="search" autocomplete="off" maxlength="80" placeholder="הקלד לפחות שתי אותיות">
+        <ul id="ve-results" class="ve-list ve-results" aria-label="תוצאות חיפוש" hidden></ul>
+        <ul id="ve-access" class="ve-list" aria-label="משתמשים וקבוצות מורשים"></ul>
+        <div id="ve-blocked-section" hidden>
+            <h2>חסומים</h2>
+            <ul id="ve-blocked" class="ve-list" aria-label="משתמשים חסומים"></ul>
         </div>
-        <label for="video-exception-group-search" class="form-label">חיפוש קבוצה</label>
-        <div class="ve-search-wrap">
-          <i class="fa fa-magnifying-glass" aria-hidden="true"></i>
-          <input id="video-exception-group-search" type="search" class="form-control" autocomplete="off" maxlength="80" placeholder="הקלד שם קבוצה…" aria-controls="video-exception-group-results" aria-expanded="false" />
-        </div>
-        <div class="ve-helper">בחר קבוצה מרשימת הקבוצות הקיימות בפורום.</div>
-        <div id="video-exception-group-results" class="ve-results" role="listbox" aria-label="תוצאות חיפוש קבוצות">
-          <div class="ve-empty-state"><i class="fa fa-users"></i><span>תוצאות החיפוש יוצגו כאן</span></div>
-        </div>
-      </section>
-    </div>
-  </section>
+    </section>
 
-  <section class="ve-panel ve-access-panel">
-    <div class="ve-section-heading ve-list-heading">
-      <div>
-        <span class="ve-section-kicker">רשימת גישה</span>
-        <h2>מי מורשה כרגע?</h2>
-        <p>אפשר להסיר הרשאה בכל עת. ההגדרה מתעדכנת מיד.</p>
-      </div>
-      <span class="ve-live-label"><i class="fa fa-check" aria-hidden="true"></i> כל שינוי נשמר מיד</span>
-    </div>
+    <section id="ve-panel-requests" class="ve-panel" role="tabpanel" aria-labelledby="ve-tab-requests" hidden>
+        <ul id="ve-requests" class="ve-list"></ul>
+    </section>
 
-    <div class="ve-grants-grid">
-      <section class="ve-grant-section">
-        <div class="ve-grant-header">
-          <span class="ve-grant-heading-icon ve-picker-user"><i class="fa fa-user-check"></i></span>
-          <h3>משתמשים</h3>
-          <span id="video-exception-user-badge" class="ve-count-badge">0</span>
-        </div>
-        <div id="video-exception-users" class="ve-grant-list">
-          <div class="ve-list-loading"><span class="ve-spinner"></span> טוען משתמשים מורשים…</div>
-        </div>
-      </section>
+    <section id="ve-panel-uploads" class="ve-panel" role="tabpanel" aria-labelledby="ve-tab-uploads" hidden>
+        <ul id="ve-uploads" class="ve-list"></ul>
+        <nav class="ve-pager" aria-label="עמודים ביומן ההעלאות" hidden></nav>
+    </section>
 
-      <section class="ve-grant-section">
-        <div class="ve-grant-header">
-          <span class="ve-grant-heading-icon ve-picker-group"><i class="fa fa-users"></i></span>
-          <h3>קבוצות</h3>
-          <span id="video-exception-group-badge" class="ve-count-badge">0</span>
-        </div>
-        <div id="video-exception-groups" class="ve-grant-list">
-          <div class="ve-list-loading"><span class="ve-spinner"></span> טוען קבוצות מורשות…</div>
-        </div>
-      </section>
-    </div>
-  </section>
+    <section id="ve-panel-history" class="ve-panel" role="tabpanel" aria-labelledby="ve-tab-history" hidden>
+        <ul id="ve-history" class="ve-list"></ul>
+        <nav class="ve-pager" aria-label="עמודים בהיסטוריה" hidden></nav>
+    </section>
 
-  <section class="ve-panel">
-    <div class="ve-section-heading">
-      <div>
-        <span class="ve-section-kicker">הגדרות</span>
-        <h2>אילו סוגי סרטונים מותרים?</h2>
-        <p>לחץ על סיומת כדי להפעיל או לכבות אותה. ההגדרה חלה על כל המורשים.</p>
-      </div>
-    </div>
+    <section id="ve-panel-settings" class="ve-panel" role="tabpanel" aria-labelledby="ve-tab-settings" hidden>
+        <h2>סיומות מותרות</h2>
+        <div id="ve-extensions" class="ve-extensions" role="group" aria-label="סיומות וידאו"></div>
+        <form id="ve-extension-form" class="ve-inline">
+            <input type="text" dir="ltr" autocomplete="off" spellcheck="false" maxlength="12" placeholder=".mts" aria-label="סיומת וידאו נוספת">
+            <button type="submit" class="ve-button">הוספת סיומת</button>
+        </form>
 
-    <div id="video-exception-extensions" class="ve-extensions" role="group" aria-label="סיומות וידאו"></div>
-
-    <form id="video-exception-extension-form" class="ve-extension-form">
-      <label for="video-exception-extension-input" class="form-label">הוספת סיומת אחרת</label>
-      <div class="ve-extension-row">
-        <input id="video-exception-extension-input" type="text" class="form-control" dir="ltr" autocomplete="off" spellcheck="false" maxlength="12" placeholder=".mts" />
-        <button type="submit" class="btn ve-extension-add"><i class="fa fa-plus" aria-hidden="true"></i> הוסף</button>
-      </div>
-      <div class="ve-helper">אפשר להוסיף סיומות וידאו מוכרות בלבד.</div>
-    </form>
-  </section>
-
-  <footer class="ve-footnote">
-    <i class="fa fa-circle-info" aria-hidden="true"></i>
-    <p><strong>שימו לב:</strong> ההרשאה מתייחסת להעלאת סרטונים בפוסטים בלבד. היא אינה משנה את הגדרות גודל הקובץ או את הרשאות ההעלאה הרגילות. הקבוצות המובנות של המערכת לא מוצעות לבחירה, כדי למנוע פתיחה לא מכוונת לכלל המשתמשים.</p>
-  </footer>
+        <h2>למשתמשים בפורום</h2>
+        <label class="ve-check"><input type="checkbox" id="ve-player"> להציג נגן וידאו בתוך הפוסט</label>
+        <label class="ve-check"><input type="checkbox" id="ve-requests-enabled"> לאפשר למשתמשים לבקש הרשאה</label>
+        <form id="ve-message-form">
+            <label for="ve-block-message" class="ve-label">ההודעה למי שאין לו הרשאה</label>
+            <textarea id="ve-block-message" rows="2" maxlength="300"></textarea>
+            <button type="submit" class="ve-button ve-primary">שמירת הודעה</button>
+        </form>
+    </section>
 </div>

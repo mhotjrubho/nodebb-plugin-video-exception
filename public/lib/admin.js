@@ -1,452 +1,425 @@
 'use strict';
 
-define('admin/plugins/video-exception', ['api'], function (api) {
-  const COMMON_EXTENSIONS = [
-    '.mp4', '.m4v', '.mkv', '.avi', '.mov', '.wmv', '.webm',
-    '.flv', '.mpg', '.mpeg', '.3gp', '.3g2', '.ogv'
-  ];
+define('admin/plugins/video-exception', ['api', 'bootbox'], function (api, bootbox) {
+    const BASE = '/plugins/video-exception';
+    const DAY = 24 * 60 * 60 * 1000;
+    const COMMON_EXTENSIONS = ['.mp4', '.m4v', '.mkv', '.avi', '.mov', '.wmv', '.webm', '.flv', '.mpg', '.mpeg', '.3gp', '.3g2', '.ogv'];
+    const ACTIONS = {
+        'grant-user': 'נתן הרשאה למשתמש', 'approve-user': 'אישר את הבקשה של', 'decline-user': 'דחה את הבקשה של',
+        'update-user': 'שינה את ההרשאה של', 'remove-user': 'הסיר את ההרשאה של',
+        'grant-group': 'נתן הרשאה לקבוצה', 'update-group': 'שינה את הרשאת הקבוצה', 'remove-group': 'הסיר את הרשאת הקבוצה',
+        'block-user': 'חסם את', 'unblock-user': 'ביטל את החסימה של', settings: 'שינה הגדרות',
+        'rename-group': 'שם הקבוצה השתנה וההרשאה עברה אל', 'delete-group': 'ההרשאה הוסרה כי נמחקה הקבוצה'
+    };
 
-  // Set in init: this module stays loaded, but the page is rebuilt on every visit.
-  let $message;
-  let $users;
-  let $groups;
-  let extensions = [];
-  let shownExtensions = [];
-  const timers = { users: null, groups: null };
+    // Rebuilt on every visit; the module itself stays loaded.
+    let page;
+    let config;
+    let shownExtensions;
 
-  function unwrap(data) {
-    return data && data.response ? data.response : (data || {});
-  }
+    const find = selector => page.querySelector(selector);
 
-  function errorText(err) {
-    if (!err) {
-      return 'אירעה שגיאה לא צפויה.';
-    }
-    if (typeof err === 'string') {
-      return err;
-    }
-    if (err.response && err.response.error) {
-      return err.response.error.message || err.response.error;
-    }
-    return err.message || err.responseText || 'הבקשה נכשלה. בדוק את יומן השגיאות של NodeBB.';
-  }
-
-  function showMessage(message, type) {
-    $message
-      .removeClass('d-none alert-success alert-danger alert-warning alert-info')
-      .addClass(`alert-${type || 'info'}`)
-      .text(message);
-    $message[0].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }
-
-  function hideMessage() {
-    $message.addClass('d-none').text('');
-  }
-
-  function setEmpty($container, icon, message, error) {
-    $container.empty().append(
-      $('<div>', { class: `ve-empty-state${error ? ' ve-error' : ''}` })
-        .append($('<i>', { class: `fa ${icon}`, 'aria-hidden': 'true' }))
-        .append($('<span>').text(message))
-    );
-  }
-
-  function avatarInitial(name) {
-    const clean = String(name || '').trim();
-    return clean ? Array.from(clean)[0].toUpperCase() : '?';
-  }
-
-  function setBusy($button, busy, busyText) {
-    if (busy) {
-      $button.data('old-html', $button.html());
-      $button.prop('disabled', true).html(`<span class="ve-spinner" aria-hidden="true"></span> ${busyText || 'שומר…'}`);
-    } else {
-      const previous = $button.data('old-html');
-      if (previous) {
-        $button.html(previous);
-      }
-      $button.prop('disabled', false);
-    }
-  }
-
-  function renderUserSearchResults(items) {
-    const $results = $('#video-exception-user-results').empty();
-    $('#video-exception-user-search').attr('aria-expanded', items.length > 0 ? 'true' : 'false');
-
-    if (!items.length) {
-      setEmpty($results, 'fa-user-slash', 'לא נמצאו משתמשים מתאימים. נסה חיפוש אחר.');
-      return;
+    function el(tag, className, ...children) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        node.append(...children.filter(child => child !== null && child !== undefined && child !== ''));
+        return node;
     }
 
-    items.forEach((user) => {
-      const username = String(user.username || 'משתמש');
-      const $button = $('<button>', {
-        type: 'button',
-        class: 've-result-item video-exception-grant-user',
-        role: 'option',
-        'aria-label': `הענק הרשאת סרטונים למשתמש ${username}`,
-      }).attr('data-uid', String(user.uid));
-
-      const $main = $('<span>', { class: 've-result-main' });
-      $('<span>', { class: 've-result-avatar', text: avatarInitial(username), 'aria-hidden': 'true' }).appendTo($main);
-      const $name = $('<span>', { class: 've-result-name' });
-      $('<span>').text(username).appendTo($name);
-      $('<span>', { class: 've-result-subtitle', text: 'משתמש בפורום' }).appendTo($name);
-      $name.appendTo($main);
-      $main.appendTo($button);
-
-      $('<span>', { class: 've-result-action' })
-        .append($('<i>', { class: 'fa fa-plus', 'aria-hidden': 'true' }))
-        .append(document.createTextNode(' הוסף'))
-        .appendTo($button);
-      $results.append($button);
-    });
-  }
-
-  function renderGroupSearchResults(items) {
-    const $results = $('#video-exception-group-results').empty();
-    $('#video-exception-group-search').attr('aria-expanded', items.length > 0 ? 'true' : 'false');
-
-    if (!items.length) {
-      setEmpty($results, 'fa-users-slash', 'לא נמצאו קבוצות מתאימות. נסה חיפוש אחר.');
-      return;
+    function icon(name) {
+        const node = el('i', 'fa ' + name);
+        node.setAttribute('aria-hidden', 'true');
+        return node;
     }
 
-    items.forEach((group) => {
-      const name = String(group.name || '');
-      const displayName = String(group.displayName || name);
-      const $button = $('<button>', {
-        type: 'button',
-        class: 've-result-item video-exception-grant-group',
-        role: 'option',
-        'aria-label': `הענק הרשאת סרטונים לקבוצה ${displayName}`,
-      }).attr('data-group-name', name);
-
-      const $main = $('<span>', { class: 've-result-main' });
-      $('<span>', { class: 've-result-avatar', text: 'ק', 'aria-hidden': 'true' }).appendTo($main);
-      const $name = $('<span>', { class: 've-result-name' });
-      $('<span>').text(displayName).appendTo($name);
-      $('<span>', {
-        class: 've-result-subtitle',
-        text: `${Number(group.memberCount) || 0} חברים · הרשאה לכל חברי הקבוצה`,
-      }).appendTo($name);
-      $name.appendTo($main);
-      $main.appendTo($button);
-
-      $('<span>', { class: 've-result-action' })
-        .append($('<i>', { class: 'fa fa-plus', 'aria-hidden': 'true' }))
-        .append(document.createTextNode(' הוסף'))
-        .appendTo($button);
-      $results.append($button);
-    });
-  }
-
-  function renderUsers(users) {
-    $users.empty();
-    $('#video-exception-user-count, #video-exception-user-badge').text(String(users.length));
-
-    if (!users.length) {
-      $users.append(
-        $('<div>', { class: 've-list-empty' })
-          .append($('<i>', { class: 'fa fa-user-check', 'aria-hidden': 'true' }))
-          .append($('<strong>').text('אין משתמשים מורשים עדיין'))
-          .append($('<span>').text('אפשר להוסיף משתמש דרך החיפוש שמעל הרשימה.'))
-      );
-      return;
+    function link(text, path) {
+        const name = el('bdi', '', text);
+        if (!path) return name;
+        const node = el('a', '', name);
+        node.href = window.config.relative_path + path;
+        node.target = '_blank';
+        node.rel = 'noopener';
+        return node;
     }
 
-    users.forEach((user) => {
-      const username = String(user.username || 'משתמש לא ידוע');
-      const $row = $('<div>', { class: 've-grant-row' });
-      $('<span>', { class: 've-grant-avatar', text: avatarInitial(username), 'aria-hidden': 'true' }).appendTo($row);
-      const $meta = $('<div>', { class: 've-grant-meta' });
-      $('<span>', { class: 've-grant-name', text: username }).appendTo($meta);
-      $('<span>', { class: 've-grant-description', text: 'הרשאה אישית' }).appendTo($meta);
-      $meta.appendTo($row);
-      $('<button>', {
-        type: 'button',
-        class: 've-remove-button video-exception-remove-user',
-        title: `הסר הרשאה מ-${username}`,
-        'aria-label': `הסר הרשאה מ-${username}`,
-      }).attr('data-uid', String(user.uid))
-        .append($('<i>', { class: 'fa fa-trash-can', 'aria-hidden': 'true' }))
-        .append(document.createTextNode(' הסר'))
-        .appendTo($row);
-      $users.append($row);
-    });
-  }
+    const userLink = item => item ? link(item.username, item.userslug && '/user/' + item.userslug) : 'המערכת';
+    const groupLink = item => link(item.displayName, item.slug && '/groups/' + item.slug);
+    const formatDate = time => new Date(time).toLocaleDateString('he-IL');
+    const formatTime = time => new Date(time).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' });
+    const members = count => count === 1 ? 'חבר אחד' : count + ' חברים';
 
-  function renderGroups(groups) {
-    $groups.empty();
-    $('#video-exception-group-count, #video-exception-group-badge').text(String(groups.length));
-
-    if (!groups.length) {
-      $groups.append(
-        $('<div>', { class: 've-list-empty' })
-          .append($('<i>', { class: 'fa fa-users', 'aria-hidden': 'true' }))
-          .append($('<strong>').text('אין קבוצות מורשות עדיין'))
-          .append($('<span>').text('אפשר להוסיף קבוצה דרך החיפוש שמעל הרשימה.'))
-      );
-      return;
+    function formatSize(bytes) {
+        const size = bytes >= 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+        const node = el('bdi', '', size);
+        node.dir = 'ltr';
+        return node;
     }
 
-    groups.forEach((group) => {
-      const name = String(group.name || '');
-      const displayName = String(group.displayName || name);
-      const $row = $('<div>', { class: 've-grant-row' });
-      $('<span>', { class: 've-grant-avatar ve-picker-group', text: '' })
-        .append($('<i>', { class: 'fa fa-users', 'aria-hidden': 'true' }))
-        .appendTo($row);
-      const $meta = $('<div>', { class: 've-grant-meta' });
-      $('<span>', { class: 've-grant-name', text: displayName }).appendTo($meta);
-      const countText = group.exists === false
-        ? 'הקבוצה לא נמצאה בפורום'
-        : `${Number(group.memberCount) || 0} חברים · ההרשאה חלה גם על חברים חדשים`;
-      $('<span>', { class: 've-grant-description', text: countText }).appendTo($meta);
-      $meta.appendTo($row);
-      $('<button>', {
-        type: 'button',
-        class: 've-remove-button video-exception-remove-group',
-        title: `הסר הרשאה מהקבוצה ${displayName}`,
-        'aria-label': `הסר הרשאה מהקבוצה ${displayName}`,
-      }).attr('data-group-name', name)
-        .append($('<i>', { class: 'fa fa-trash-can', 'aria-hidden': 'true' }))
-        .append(document.createTextNode(' הסר'))
-        .appendTo($row);
-      $groups.append($row);
-    });
-  }
-
-  function loadConfig() {
-    api.get('/plugins/video-exception/config', {}, (err, data) => {
-      if (err) {
-        showMessage(errorText(err), 'danger');
-        return;
-      }
-      const result = unwrap(data);
-      renderUsers(Array.isArray(result.users) ? result.users : []);
-      renderGroups(Array.isArray(result.groups) ? result.groups : []);
-      renderExtensions(Array.isArray(result.videoExtensions) ? result.videoExtensions : []);
-    });
-  }
-
-  function renderExtensions(active) {
-    extensions = active;
-    // An extension that was just turned off stays visible, so it can be turned on again.
-    shownExtensions = [...new Set([...COMMON_EXTENSIONS, ...shownExtensions, ...active])];
-    $('#video-exception-extension-count').text(String(active.length));
-    $('#video-exception-extensions').empty().append(shownExtensions.map((extension) => {
-      const on = active.includes(extension);
-      return $('<button>', {
-        type: 'button',
-        class: `ve-extension${on ? ' is-on' : ''}`,
-        'aria-pressed': String(on),
-        'data-extension': extension,
-      })
-        .append($('<i>', { class: `fa ${on ? 'fa-check' : 'fa-plus'}`, 'aria-hidden': 'true' }))
-        .append($('<bdi>', { dir: 'ltr' }).text(extension));
-    }));
-  }
-
-  function saveExtensions(next, message, done) {
-    hideMessage();
-    const $controls = $('#video-exception-extensions button, #video-exception-extension-form button').prop('disabled', true);
-    api.put('/plugins/video-exception/extensions', { extensions: next }, (err, data) => {
-      $controls.prop('disabled', false);
-      if (err) {
-        showMessage(errorText(err), 'danger');
-        return;
-      }
-      renderExtensions(unwrap(data).videoExtensions);
-      showMessage(message, 'success');
-      if (done) {
-        done();
-      }
-    });
-  }
-
-  function searchUsers(query) {
-    const $results = $('#video-exception-user-results');
-    if (query.length < 2) {
-      setEmpty($results, 'fa-magnifying-glass', 'הקלד לפחות שתי אותיות כדי לחפש משתמש.');
-      $('#video-exception-user-search').attr('aria-expanded', 'false');
-      return;
+    function showMessage(text, isError) {
+        const node = find('#ve-message');
+        node.textContent = text;
+        node.classList.toggle('is-error', Boolean(isError));
+        node.hidden = !text;
     }
-    $results.html('<div class="ve-list-loading"><span class="ve-spinner"></span> מחפש משתמשים…</div>');
-    api.get('/plugins/video-exception/users/search', { query }, (err, data) => {
-      if (String($('#video-exception-user-search').val() || '').trim() !== query) {
-        return;
-      }
-      if (err) {
-        setEmpty($results, 'fa-triangle-exclamation', 'טעינת המשתמשים נכשלה.', true);
-        showMessage(errorText(err), 'danger');
-        return;
-      }
-      const result = unwrap(data);
-      renderUserSearchResults(Array.isArray(result.users) ? result.users : []);
-    });
-  }
 
-  function searchGroups(query) {
-    const $results = $('#video-exception-group-results');
-    if (!query) {
-      setEmpty($results, 'fa-users', 'הקלד שם קבוצה כדי לראות קבוצות מתאימות.');
-      $('#video-exception-group-search').attr('aria-expanded', 'false');
-      return;
+    const showError = error => showMessage(error && error.message || 'הבקשה נכשלה. נסה שוב.', true);
+
+    function button(label, className, action, name) {
+        const node = el('button', 've-button ' + (className || ''), label);
+        node.type = 'button';
+        if (name) node.setAttribute('aria-label', label + ': ' + name);
+        node.addEventListener('click', async () => {
+            node.disabled = true;
+            try {
+                await action();
+            } catch (error) {
+                showError(error);
+            }
+            node.disabled = false;
+        });
+        return node;
     }
-    $results.html('<div class="ve-list-loading"><span class="ve-spinner"></span> מחפש קבוצות…</div>');
-    api.get('/plugins/video-exception/groups/search', { query }, (err, data) => {
-      if (String($('#video-exception-group-search').val() || '').trim() !== query) {
-        return;
-      }
-      if (err) {
-        setEmpty($results, 'fa-triangle-exclamation', 'טעינת הקבוצות נכשלה.', true);
-        showMessage(errorText(err), 'danger');
-        return;
-      }
-      const result = unwrap(data);
-      renderGroupSearchResults(Array.isArray(result.groups) ? result.groups : []);
-    });
-  }
 
-  function resetSearch(type) {
-    if (type === 'user') {
-      $('#video-exception-user-search').val('').trigger('focus');
-      setEmpty($('#video-exception-user-results'), 'fa-magnifying-glass', 'הקלד לפחות שתי אותיות כדי לחפש משתמש.');
-    } else {
-      $('#video-exception-group-search').val('').trigger('focus');
-      setEmpty($('#video-exception-group-results'), 'fa-users', 'הקלד שם קבוצה כדי לראות קבוצות מתאימות.');
-    }
-  }
-
-  function grantUser(uid, $button) {
-    hideMessage();
-    setBusy($button, true, 'מוסיף…');
-    api.post('/plugins/video-exception/users', { uid: Number(uid) }, (err, data) => {
-      if (err) {
-        setBusy($button, false);
-        showMessage(errorText(err), 'danger');
-        return;
-      }
-      const result = unwrap(data);
-      showMessage(`ההרשאה ניתנה למשתמש ${result.username || ''}.`, 'success');
-      resetSearch('user');
-      loadConfig();
-    });
-  }
-
-  function grantGroup(name, $button) {
-    hideMessage();
-    setBusy($button, true, 'מוסיף…');
-    api.post('/plugins/video-exception/groups', { name }, (err, data) => {
-      if (err) {
-        setBusy($button, false);
-        showMessage(errorText(err), 'danger');
-        return;
-      }
-      const result = unwrap(data);
-      showMessage(`ההרשאה ניתנה לקבוצה ${result.displayName || result.name || name}.`, 'success');
-      resetSearch('group');
-      loadConfig();
-    });
-  }
-
-  function init() {
-    $message = $('#video-exception-message');
-    $users = $('#video-exception-users');
-    $groups = $('#video-exception-groups');
-    shownExtensions = [];
-    loadConfig();
-    setEmpty($('#video-exception-user-results'), 'fa-magnifying-glass', 'הקלד לפחות שתי אותיות כדי לחפש משתמש.');
-    setEmpty($('#video-exception-group-results'), 'fa-users', 'הקלד שם קבוצה כדי לראות קבוצות מתאימות.');
-
-    $('#video-exception-refresh').on('click', () => {
-      hideMessage();
-      loadConfig();
-    });
-
-    $('#video-exception-user-search').on('input', function () {
-      const query = String($(this).val() || '').trim();
-      clearTimeout(timers.users);
-      timers.users = setTimeout(() => searchUsers(query), 260);
-    });
-
-    $('#video-exception-group-search').on('input', function () {
-      const query = String($(this).val() || '').trim();
-      clearTimeout(timers.groups);
-      timers.groups = setTimeout(() => searchGroups(query), 260);
-    });
-
-    $('#video-exception-user-results').on('click', '.video-exception-grant-user', function () {
-      const uid = Number($(this).attr('data-uid'));
-      if (Number.isSafeInteger(uid) && uid > 0) {
-        grantUser(uid, $(this));
-      }
-    });
-
-    $('#video-exception-group-results').on('click', '.video-exception-grant-group', function () {
-      const name = String($(this).attr('data-group-name') || '').trim();
-      if (name) {
-        grantGroup(name, $(this));
-      }
-    });
-
-    $('#video-exception-extensions').on('click', '.ve-extension', function () {
-      const extension = $(this).attr('data-extension');
-      if (extensions.includes(extension)) {
-        saveExtensions(extensions.filter(item => item !== extension), `הסיומת ${extension} כובתה.`);
-      } else {
-        saveExtensions(extensions.concat(extension), `הסיומת ${extension} הופעלה.`);
-      }
-    });
-
-    $('#video-exception-extension-form').on('submit', (event) => {
-      event.preventDefault();
-      const $input = $('#video-exception-extension-input');
-      const extension = String($input.val() || '').trim();
-      if (extension) {
-        saveExtensions(extensions.concat(extension), `הסיומת ${extension} נוספה.`, () => $input.val(''));
-      }
-    });
-
-    $users.on('click', '.video-exception-remove-user', function () {
-      const uid = String($(this).attr('data-uid') || '').trim();
-      if (!/^\d+$/.test(uid)) {
-        showMessage('לא ניתן לזהות את המשתמש להסרה.', 'danger');
-        return;
-      }
-      const $button = $(this);
-      setBusy($button, true, 'מסיר…');
-      api.del(`/plugins/video-exception/users/${encodeURIComponent(uid)}`, {}, (err) => {
-        if (err) {
-          setBusy($button, false);
-          showMessage(errorText(err), 'danger');
-          return;
+    function avatar(item, isGroup) {
+        const node = el('span', 've-avatar' + (isGroup ? ' is-group' : ''));
+        node.setAttribute('aria-hidden', 'true');
+        if (isGroup) {
+            node.append(icon('fa-users'));
+        } else if (item.picture) {
+            const image = el('img');
+            image.src = item.picture;
+            image.alt = '';
+            node.append(image);
+        } else {
+            node.append(Array.from(item.username)[0].toUpperCase());
         }
-        showMessage('ההרשאה האישית הוסרה.', 'success');
-        loadConfig();
-      });
-    });
+        return node;
+    }
 
-    $groups.on('click', '.video-exception-remove-group', function () {
-      const name = String($(this).attr('data-group-name') || '').trim();
-      if (!name) {
-        showMessage('לא ניתן לזהות את הקבוצה להסרה.', 'danger');
-        return;
-      }
-      const $button = $(this);
-      setBusy($button, true, 'מסיר…');
-      api.del(`/plugins/video-exception/groups/${encodeURIComponent(name)}`, {}, (err) => {
-        if (err) {
-          setBusy($button, false);
-          showMessage(errorText(err), 'danger');
-          return;
+    function row(mark, title, details, buttons) {
+        const text = el('div', 've-text', el('div', 've-title', title));
+        const parts = [].concat(details || []).filter(Boolean);
+        if (parts.length) {
+            const line = el('div', 've-details');
+            parts.forEach((part, index) => line.append(...(index ? [' · ', part] : [part])));
+            text.append(line);
         }
-        showMessage('הרשאת הקבוצה הוסרה. חבריה כפופים שוב להגדרות הכלליות, אלא אם יש להם הרשאה אישית.', 'success');
-        loadConfig();
-      });
-    });
-  }
+        return el('li', 've-row', mark, text, buttons && buttons.length ? el('div', 've-actions', ...buttons) : null);
+    }
 
-  return { init };
+    function fill(list, rows, empty) {
+        list.replaceChildren(...(rows.length ? rows : [el('li', 've-empty', empty)]));
+    }
+
+    const categoryName = (cid) => {
+        const category = config.categories.find(item => item.cid === cid);
+        return category ? category.name : 'קטגוריה ' + cid;
+    };
+
+    function limitParts(item) {
+        const parts = [];
+        if (item.expires) {
+            const expired = item.expires <= Date.now();
+            parts.push(el('span', expired ? 've-tag is-off' : 've-tag', (expired ? 'פג ב־' : 'עד ') + formatDate(item.expires)));
+        }
+        if (item.cids.length) {
+            const tag = el('span', 've-tag', item.cids.length === 1 ? 'קטגוריה: ' + categoryName(item.cids[0]) : item.cids.length + ' קטגוריות');
+            tag.title = item.cids.map(categoryName).join(', ');
+            parts.push(tag);
+        }
+        return parts;
+    }
+
+    // One dialog for a new permission, an edit and an approval.
+    function editLimits(title, current, confirmLabel, save) {
+        const expires = el('input', 'form-control');
+        expires.type = 'date';
+        expires.id = 've-expires';
+        const toInput = (time) => {
+            const date = new Date(time);
+            return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+        };
+        expires.min = toInput(Date.now());
+        if (current && current.expires) expires.value = toInput(current.expires);
+
+        const quick = el('div', 've-quick', ...[['שבוע', 7], ['חודש', 30], ['חצי שנה', 182], ['ללא הגבלה', 0]].map(([label, days]) => {
+            const node = el('button', 've-button', label);
+            node.type = 'button';
+            node.addEventListener('click', () => { expires.value = days ? toInput(Date.now() + (days * DAY)) : ''; });
+            return node;
+        }));
+
+        const chosen = current && current.cids || [];
+        const known = new Set(config.categories.map(item => item.cid));
+        // A selected category that was disabled since then stays visible.
+        const all = [...config.categories, ...chosen.filter(cid => !known.has(cid)).map(cid => ({ cid, name: 'קטגוריה ' + cid, level: '' }))];
+        const boxes = all.map((category) => {
+            const box = el('input');
+            box.type = 'checkbox';
+            box.value = category.cid;
+            box.checked = chosen.includes(category.cid);
+            const label = el('label', 've-check', box, ' ' + category.name);
+            label.style.paddingInlineStart = (category.level.split('&nbsp;').length - 1) * 4 + 'px';
+            return label;
+        });
+
+        const dateLabel = el('label', 've-label', 'בתוקף עד סוף היום הזה (ריק = ללא הגבלה)');
+        dateLabel.htmlFor = 've-expires';
+        const errorLine = el('p', 've-dialog-error');
+        errorLine.setAttribute('role', 'alert');
+        const body = el('div', 've-dialog', dateLabel, expires, quick,
+            el('p', 've-label', 'באילו קטגוריות? (בלי סימון = בכולן. תת־קטגוריה מסמנים בנפרד)'),
+            el('div', 've-categories', ...boxes), errorLine);
+        body.dir = 'rtl';
+
+        const dialog = bootbox.dialog({
+            title,
+            message: body,
+            onEscape: true,
+            className: 've-modal',
+            buttons: {
+                cancel: { label: 'ביטול', className: 'btn-light' },
+                save: {
+                    label: confirmLabel,
+                    className: 'btn-primary',
+                    callback: () => {
+                        const time = expires.value ? new Date(expires.value + 'T23:59:59').getTime() : 0;
+                        const cids = boxes.map(label => label.firstChild).filter(box => box.checked).map(box => Number(box.value));
+                        save({ expires: time, cids }).then(() => dialog.modal('hide'), (error) => {
+                            errorLine.textContent = error.message;
+                        });
+                        return false;
+                    }
+                }
+            }
+        });
+    }
+
+    function saveUser(item, limits) {
+        editLimits('הרשאה ל־' + item.username, limits, 'שמירה', async (next) => {
+            await api.put(BASE + '/users/' + item.uid, next);
+            await reload('ההרשאה של ' + item.username + ' נשמרה.');
+        });
+    }
+
+    function saveGroup(item, limits) {
+        editLimits('הרשאה לקבוצה ' + item.displayName, limits, 'שמירה', async (next) => {
+            await api.put(BASE + '/groups/' + encodeURIComponent(item.name), next);
+            await reload('ההרשאה של הקבוצה ' + item.displayName + ' נשמרה.');
+        });
+    }
+
+    async function setBlocked(item, blocked) {
+        await api[blocked ? 'put' : 'del'](BASE + '/blocked/' + item.uid, {});
+        await reload(blocked ? item.username + ' לא יוכל להעלות סרטונים, גם אם הקבוצה שלו מורשית.' : 'החסימה של ' + item.username + ' בוטלה.');
+    }
+
+    function renderAccess() {
+        const rows = [
+            ...config.groups.map(item => row(avatar(item, true), groupLink(item),
+                [item.exists ? members(item.memberCount) : 'הקבוצה לא קיימת', ...limitParts(item)], [
+                    item.exists ? button('עריכה', '', () => saveGroup(item, item), item.displayName) : null,
+                    button('הסרה', 've-danger', async () => {
+                        await api.del(BASE + '/groups/' + encodeURIComponent(item.name), {});
+                        await reload('ההרשאה של הקבוצה ' + item.displayName + ' הוסרה.');
+                    }, item.displayName)
+                ].filter(Boolean))),
+            ...config.users.map(item => row(avatar(item), userLink(item), ['משתמש', ...limitParts(item)], [
+                button('עריכה', '', () => saveUser(item, item), item.username),
+                button('הסרה', 've-danger', async () => {
+                    await api.del(BASE + '/users/' + item.uid, {});
+                    await reload('ההרשאה האישית של ' + item.username + ' הוסרה.');
+                }, item.username)
+            ]))
+        ];
+        fill(find('#ve-access'), rows, 'עדיין אין מורשים. חפש משתמש או קבוצה כדי להוסיף.');
+        find('#ve-blocked-section').hidden = !config.blocked.length;
+        fill(find('#ve-blocked'), config.blocked.map(item => row(avatar(item), userLink(item), 'חסום גם אם הקבוצה שלו מורשית', [
+            button('ביטול חסימה', '', () => setBlocked(item, false), item.username)
+        ])), '');
+    }
+
+    function renderRequests() {
+        fill(find('#ve-requests'), config.requests.map(item => row(avatar(item), userLink(item), [formatTime(item.at), item.reason], [
+            button('אישור', 've-primary', () => editLimits('אישור הבקשה של ' + item.username, null, 'אישור', async (limits) => {
+                await api.put(BASE + '/users/' + item.uid, limits);
+                await reload('הבקשה של ' + item.username + ' אושרה.');
+            }), item.username),
+            button('דחייה', 've-danger', async () => {
+                await api.del(BASE + '/requests/' + item.uid, {});
+                await reload('הבקשה של ' + item.username + ' נדחתה.');
+            }, item.username)
+        ])), 'אין בקשות שממתינות לטיפול.');
+    }
+
+    // Explains in words why the user can or cannot upload.
+    function describeAccess({ blocked, sources }) {
+        if (blocked) return [el('span', 've-tag is-off', 'חסום')];
+        const valid = sources.filter(source => !source.expired);
+        if (!valid.length) return [el('span', 've-tag is-off', sources.length ? 'ההרשאה פגה' : 'לא מורשה')];
+        return [el('span', 've-tag is-on', 'מורשה'), ...valid.map((source) => {
+            const node = el('span', '', source.kind === 'user' ? 'אישית' : 'דרך הקבוצה ');
+            if (source.kind === 'group') node.append(el('bdi', '', source.name));
+            limitParts(source).forEach(part => node.append(' ', part));
+            return node;
+        })];
+    }
+
+    function renderResults(result) {
+        const rows = [
+            ...result.users.map(item => row(avatar(item), userLink(item), describeAccess(item.access), item.access.blocked ? [
+                button('ביטול חסימה', '', () => setBlocked(item, false), item.username)
+            ] : [
+                button(item.access.sources.some(source => source.kind === 'user') ? 'עריכה' : 'הוספה', 've-primary',
+                    () => saveUser(item, item.access.sources.find(source => source.kind === 'user')), item.username),
+                button('חסימה', 've-danger', () => setBlocked(item, true), item.username)
+            ])),
+            ...result.groups.map(item => row(avatar(item, true), groupLink(item), [members(item.memberCount), item.granted ? el('span', 've-tag is-on', 'מורשית') : null],
+                [button(item.granted ? 'עריכה' : 'הוספה', 've-primary',
+                    () => saveGroup(item, config.groups.find(group => group.name === item.name)), item.displayName)]))
+        ];
+        find('#ve-results').hidden = false;
+        fill(find('#ve-results'), rows, 'לא נמצאו משתמשים או קבוצות בשם הזה.');
+    }
+
+    async function search() {
+        const query = find('#ve-search').value.trim();
+        if (query.length < 2) {
+            find('#ve-results').hidden = true;
+            return;
+        }
+        const result = await api.get(BASE + '/search', { query });
+        // A slow answer to an older query must not replace a newer one.
+        if (find('#ve-search').value.trim() === query) renderResults(result);
+    }
+
+    async function loadLog(type, number) {
+        const log = await api.get(BASE + '/log', { type, page: number });
+        const rows = log.entries.map((entry) => {
+            if (type === 'uploads') {
+                return row(null, link(entry.name, null), [userLink(entry.user), formatSize(entry.size), entry.category, formatTime(entry.at)], [
+                    (() => {
+                        const open = el('a', 've-button', 'צפייה');
+                        open.href = entry.url;
+                        open.target = '_blank';
+                        open.rel = 'noopener';
+                        open.setAttribute('aria-label', 'צפייה: ' + entry.name);
+                        return open;
+                    })()
+                ]);
+            }
+            const title = el('span', '');
+            if (entry.actor) title.append(userLink(entry.actor), ' ');
+            title.append(ACTIONS[entry.action] || entry.action);
+            if (entry.target) title.append(' ', userLink(entry.target));
+            else if (entry.name) title.append(' ', el('bdi', '', entry.name));
+            return row(null, title, [formatTime(entry.at), entry.action === 'rename-group' ? 'השם הקודם: ' + entry.detail : entry.detail]);
+        });
+        fill(find('#ve-' + type), rows, type === 'uploads' ? 'עדיין לא הועלו סרטונים מאז שהיומן הופעל.' : 'עדיין אין שינויים בהרשאות.');
+        const pager = find('#ve-panel-' + type + ' .ve-pager');
+        pager.hidden = log.pages < 2;
+        const previous = button('הקודם', '', () => loadLog(type, log.page - 1));
+        const next = button('הבא', '', () => loadLog(type, log.page + 1));
+        previous.hidden = log.page <= 1;
+        next.hidden = log.page >= log.pages;
+        pager.replaceChildren(previous, 'עמוד ' + log.page + ' מתוך ' + log.pages, next);
+    }
+
+    function renderSettings() {
+        const { videoExtensions, player, requests, blockMessage } = config.settings;
+        // An extension that was just turned off stays visible, so it can be turned on again.
+        shownExtensions = [...new Set([...COMMON_EXTENSIONS, ...shownExtensions, ...videoExtensions])];
+        find('#ve-extensions').replaceChildren(...shownExtensions.map((extension) => {
+            const on = videoExtensions.includes(extension);
+            const name = el('bdi', '', extension);
+            name.dir = 'ltr';
+            const node = button(name, 've-extension' + (on ? ' is-on' : ''), () => saveSettings({
+                videoExtensions: on ? videoExtensions.filter(item => item !== extension) : videoExtensions.concat(extension)
+            }));
+            node.dataset.extension = extension;
+            node.setAttribute('aria-pressed', String(on));
+            return node;
+        }));
+        find('#ve-player').checked = player;
+        find('#ve-requests-enabled').checked = requests;
+        if (document.activeElement !== find('#ve-block-message')) find('#ve-block-message').value = blockMessage;
+    }
+
+    async function saveSettings(change) {
+        config.settings = (await api.put(BASE + '/settings', change)).settings;
+        renderSettings();
+        showMessage('ההגדרות נשמרו.');
+    }
+
+    function renderTotals() {
+        page.querySelectorAll('[data-total]').forEach((node) => {
+            const count = config[node.dataset.total].length;
+            node.textContent = count;
+            if (node.classList.contains('ve-badge')) node.hidden = !count;
+        });
+    }
+
+    async function reload(message) {
+        config = await api.get(BASE + '/config', {});
+        renderTotals();
+        renderAccess();
+        renderRequests();
+        renderSettings();
+        await Promise.all([search(), ...['uploads', 'history'].filter(type => !find('#ve-panel-' + type).hidden).map(type => loadLog(type, 1))]);
+        showMessage(message || '');
+    }
+
+    function selectTab(tab) {
+        page.querySelectorAll('[role=tab]').forEach((item) => {
+            const selected = item === tab;
+            item.setAttribute('aria-selected', String(selected));
+            item.tabIndex = selected ? 0 : -1;
+            document.getElementById(item.getAttribute('aria-controls')).hidden = !selected;
+        });
+        showMessage('');
+        const type = tab.id.replace('ve-tab-', '');
+        if (type === 'uploads' || type === 'history') loadLog(type, 1).catch(showError);
+    }
+
+    function init() {
+        page = document.getElementById('video-exception-page');
+        shownExtensions = [];
+        const tabs = [...page.querySelectorAll('[role=tab]')];
+        tabs.forEach((tab, index) => {
+            tab.tabIndex = index ? -1 : 0;
+            tab.addEventListener('click', () => selectTab(tab));
+            tab.addEventListener('keydown', (event) => {
+                const step = { ArrowLeft: 1, ArrowRight: -1 }[event.key];
+                if (!step) return;
+                const next = tabs[(index + step + tabs.length) % tabs.length];
+                next.focus();
+                selectTab(next);
+            });
+        });
+
+        let timer;
+        find('#ve-search').addEventListener('input', () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => search().catch(showError), 250);
+        });
+        find('.ve-refresh').addEventListener('click', () => reload().catch(showError));
+        find('#ve-player').addEventListener('change', event => saveSettings({ player: event.target.checked }).catch(showError));
+        find('#ve-requests-enabled').addEventListener('change', event => saveSettings({ requests: event.target.checked }).catch(showError));
+        find('#ve-message-form').addEventListener('submit', (event) => {
+            event.preventDefault();
+            saveSettings({ blockMessage: find('#ve-block-message').value }).catch(showError);
+        });
+        find('#ve-extension-form').addEventListener('submit', (event) => {
+            event.preventDefault();
+            const input = event.target.querySelector('input');
+            if (!input.value.trim()) return;
+            saveSettings({ videoExtensions: config.settings.videoExtensions.concat(input.value) })
+                .then(() => { input.value = ''; }, showError);
+        });
+        reload().then(() => {
+            if (config.requests.length) selectTab(find('#ve-tab-requests'));
+        }).catch(showError);
+    }
+
+    return { init };
 });
