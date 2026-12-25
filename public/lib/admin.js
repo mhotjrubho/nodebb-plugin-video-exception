@@ -8,6 +8,7 @@ define('admin/plugins/video-exception', ['api', 'bootbox'], function (api, bootb
         'grant-user': 'נתן הרשאה למשתמש', 'approve-user': 'אישר את הבקשה של', 'decline-user': 'דחה את הבקשה של',
         'update-user': 'שינה את ההרשאה של', 'remove-user': 'הסיר את ההרשאה של',
         'grant-group': 'נתן הרשאה לקבוצה', 'update-group': 'שינה את הרשאת הקבוצה', 'remove-group': 'הסיר את הרשאת הקבוצה',
+        'approve-video': 'אישר את הסרטון', 'decline-video': 'דחה את הסרטון',
         'block-user': 'חסם את', 'unblock-user': 'ביטל את החסימה של', settings: 'שינה הגדרות',
         'rename-group': 'שם הקבוצה השתנה וההרשאה עברה אל', 'delete-group': 'ההרשאה הוסרה כי נמחקה הקבוצה'
     };
@@ -252,6 +253,82 @@ define('admin/plugins/video-exception', ['api', 'bootbox'], function (api, bootb
         ])), 'אין בקשות שממתינות לטיפול.');
     }
 
+    const heldUrl = item => BASE + '/held/' + encodeURIComponent(item.name);
+
+    async function approveVideo(item) {
+        await api.put(heldUrl(item), {});
+        await reload('הסרטון ' + item.title + ' אושר ומוצג בפורום.');
+    }
+
+    function declineVideo(item) {
+        const reason = el('input', 'form-control');
+        reason.type = 'text';
+        reason.maxLength = 300;
+        reason.id = 've-reason';
+        const label = el('label', 've-label', 'סיבה שתישלח למשתמש (לא חובה)');
+        label.htmlFor = 've-reason';
+        const errorLine = el('p', 've-dialog-error');
+        errorLine.setAttribute('role', 'alert');
+        const body = el('div', 've-dialog', el('p', '', 'הקובץ יימחק מהשרת, ואי אפשר יהיה לשחזר אותו.'), label, reason, errorLine);
+        body.dir = 'rtl';
+        const dialog = bootbox.dialog({
+            title: 'דחיית הסרטון ' + item.title,
+            message: body,
+            onEscape: true,
+            className: 've-modal',
+            buttons: {
+                cancel: { label: 'ביטול', className: 'btn-light' },
+                decline: {
+                    label: 'דחייה ומחיקה',
+                    className: 'btn-danger',
+                    callback: () => {
+                        api.del(heldUrl(item), { reason: reason.value }).then(() => {
+                            dialog.modal('hide');
+                            return reload('הסרטון ' + item.title + ' נדחה ונמחק.');
+                        }).catch((error) => { errorLine.textContent = error.message; });
+                        return false;
+                    }
+                }
+            }
+        });
+    }
+
+    function watchVideo(item) {
+        const source = window.config.relative_path + '/api/v3' + heldUrl(item) + '/file';
+        const video = el('video', 've-preview');
+        video.controls = true;
+        video.preload = 'metadata';
+        video.src = source;
+        const download = el('a', '', 'הורדת הקובץ');
+        download.href = source;
+        download.download = item.title;
+        const body = el('div', 've-dialog', video, el('p', 've-label', 'אם הסרטון לא מתנגן, הדפדפן לא תומך בסוג הקובץ. ', download));
+        body.dir = 'rtl';
+        const dialog = bootbox.dialog({
+            title: item.title,
+            message: body,
+            onEscape: true,
+            size: 'large',
+            className: 've-modal',
+            buttons: {
+                decline: { label: 'דחייה', className: 'btn-outline-danger', callback: () => { declineVideo(item); } },
+                approve: { label: 'אישור', className: 'btn-primary', callback: () => { approveVideo(item).catch(showError); } }
+            }
+        });
+        dialog.on('hide.bs.modal', () => video.pause());
+    }
+
+    function renderHeld() {
+        fill(find('#ve-held'), config.held.map(item => row(avatar(item.user), el('bdi', '', item.title), [
+            userLink(item.user), formatSize(item.size), item.cid ? categoryName(item.cid) : '', formatTime(item.at),
+            item.pid ? link('לפוסט', '/post/' + item.pid) : 'עדיין לא בפוסט'
+        ], [
+            button('צפייה', '', () => watchVideo(item), item.title),
+            button('אישור', 've-primary', () => approveVideo(item), item.title),
+            button('דחייה', 've-danger', () => declineVideo(item), item.title)
+        ])), 'אין סרטונים שממתינים לאישור.');
+    }
+
     // Explains in words why the user can or cannot upload.
     function describeAccess({ blocked, sources }) {
         if (blocked) return [el('span', 've-tag is-off', 'חסום')];
@@ -326,7 +403,7 @@ define('admin/plugins/video-exception', ['api', 'bootbox'], function (api, bootb
     }
 
     function renderSettings() {
-        const { videoExtensions, player, requests, blockMessage } = config.settings;
+        const { videoExtensions, player, requests, approval, blockMessage } = config.settings;
         // An extension that was just turned off stays visible, so it can be turned on again.
         shownExtensions = [...new Set([...COMMON_EXTENSIONS, ...shownExtensions, ...videoExtensions])];
         find('#ve-extensions').replaceChildren(...shownExtensions.map((extension) => {
@@ -342,6 +419,7 @@ define('admin/plugins/video-exception', ['api', 'bootbox'], function (api, bootb
         }));
         find('#ve-player').checked = player;
         find('#ve-requests-enabled').checked = requests;
+        find('#ve-approval').checked = approval;
         if (document.activeElement !== find('#ve-block-message')) find('#ve-block-message').value = blockMessage;
     }
 
@@ -353,10 +431,11 @@ define('admin/plugins/video-exception', ['api', 'bootbox'], function (api, bootb
 
     function renderTotals() {
         page.querySelectorAll('[data-total]').forEach((node) => {
-            const count = config[node.dataset.total].length;
-            node.textContent = count;
-            if (node.classList.contains('ve-badge')) node.hidden = !count;
+            node.textContent = config[node.dataset.total].length;
         });
+        const waiting = config.requests.length + config.held.length;
+        find('.ve-badge').textContent = waiting;
+        find('.ve-badge').hidden = !waiting;
     }
 
     async function reload(message) {
@@ -364,6 +443,7 @@ define('admin/plugins/video-exception', ['api', 'bootbox'], function (api, bootb
         renderTotals();
         renderAccess();
         renderRequests();
+        renderHeld();
         renderSettings();
         await Promise.all([search(), ...['uploads', 'history'].filter(type => !find('#ve-panel-' + type).hidden).map(type => loadLog(type, 1))]);
         showMessage(message || '');
@@ -405,6 +485,7 @@ define('admin/plugins/video-exception', ['api', 'bootbox'], function (api, bootb
         find('.ve-refresh').addEventListener('click', () => reload().catch(showError));
         find('#ve-player').addEventListener('change', event => saveSettings({ player: event.target.checked }).catch(showError));
         find('#ve-requests-enabled').addEventListener('change', event => saveSettings({ requests: event.target.checked }).catch(showError));
+        find('#ve-approval').addEventListener('change', event => saveSettings({ approval: event.target.checked }).catch(showError));
         find('#ve-message-form').addEventListener('submit', (event) => {
             event.preventDefault();
             saveSettings({ blockMessage: find('#ve-block-message').value }).catch(showError);
@@ -417,7 +498,7 @@ define('admin/plugins/video-exception', ['api', 'bootbox'], function (api, bootb
                 .then(() => { input.value = ''; }, showError);
         });
         reload().then(() => {
-            if (config.requests.length) selectTab(find('#ve-tab-requests'));
+            if (config.requests.length + config.held.length) selectTab(find('#ve-tab-requests'));
         }).catch(showError);
     }
 

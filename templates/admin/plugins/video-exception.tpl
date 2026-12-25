@@ -11,7 +11,7 @@
 
     <div class="ve-tabs" role="tablist">
         <button type="button" role="tab" id="ve-tab-access" aria-controls="ve-panel-access" aria-selected="true">מורשים</button>
-        <button type="button" role="tab" id="ve-tab-requests" aria-controls="ve-panel-requests" aria-selected="false">בקשות <span class="ve-badge" data-total="requests" hidden>0</span></button>
+        <button type="button" role="tab" id="ve-tab-requests" aria-controls="ve-panel-requests" aria-selected="false">ממתינים <span class="ve-badge" hidden>0</span></button>
         <button type="button" role="tab" id="ve-tab-uploads" aria-controls="ve-panel-uploads" aria-selected="false">יומן העלאות</button>
         <button type="button" role="tab" id="ve-tab-history" aria-controls="ve-panel-history" aria-selected="false">היסטוריה</button>
         <button type="button" role="tab" id="ve-tab-settings" aria-controls="ve-panel-settings" aria-selected="false">הגדרות</button>
@@ -31,6 +31,9 @@
     </section>
 
     <section id="ve-panel-requests" class="ve-panel" role="tabpanel" aria-labelledby="ve-tab-requests" hidden>
+        <h2>סרטונים לאישור</h2>
+        <ul id="ve-held" class="ve-list"></ul>
+        <h2>בקשות הרשאה</h2>
         <ul id="ve-requests" class="ve-list"></ul>
     </section>
 
@@ -54,9 +57,10 @@
 
         <h2>למשתמשים בפורום</h2>
         <label class="ve-check"><input type="checkbox" id="ve-player"> להציג נגן וידאו בתוך הפוסט</label>
-        <label class="ve-check"><input type="checkbox" id="ve-requests-enabled"> לאפשר למשתמשים לבקש הרשאה</label>
+        <label class="ve-check"><input type="checkbox" id="ve-approval"> מי שאין לו הרשאה יכול להעלות סרטון, והוא יוצג אחרי אישור מנהל</label>
+        <label class="ve-check"><input type="checkbox" id="ve-requests-enabled"> לאפשר למשתמשים לבקש הרשאה קבועה</label>
         <form id="ve-message-form">
-            <label for="ve-block-message" class="ve-label">ההודעה למי שאין לו הרשאה</label>
+            <label for="ve-block-message" class="ve-label">ההודעה למי שההעלאה שלו נחסמה</label>
             <textarea id="ve-block-message" rows="2" maxlength="300"></textarea>
             <button type="submit" class="ve-button ve-primary">שמירת הודעה</button>
         </form>
