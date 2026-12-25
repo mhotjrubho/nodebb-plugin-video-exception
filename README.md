@@ -7,7 +7,7 @@
 **תוספים ← הרשאות סרטונים** בלוח הניהול. הגישה למנהלי הפורום בלבד.
 
 - **משתמשים וקבוצות:** מוסיפים דרך החיפוש ומסירים מהרשימה. הרשאה לקבוצה חלה גם על מי שיצטרף אליה בהמשך. קבוצות מערכת אינן נתמכות.
-- **סיומות וידאו:** הסיומות שמותר למורשים להעלות. מתקבלות רק סיומות וידאו מוכרות.
+- **סיומות וידאו:** לוחצים על סיומת כדי להפעיל או לכבות אותה, ואפשר להוסיף סיומות וידאו מוכרות נוספות.
 
 ההרשאה חלה רק על העלאת קבצים בפוסטים. מגבלת הגודל והרשאות ההעלאה הרגילות ממשיכות לחול, ותמונות פרופיל, תמונות נושא והעלאות מלוח הניהול אינן מושפעות.
 
@@ -18,7 +18,7 @@
 ```bash
 ./nodebb stop
 cp node_modules/nodebb-plugin-video-exception/config.json ./video-exception-backup.json
-npm install "git+https://github.com/mhotjrubho/nodebb-plugin-video-exception.git#v1.3.0" --save
+npm install "git+https://github.com/mhotjrubho/nodebb-plugin-video-exception.git#v1.3.1" --save
 cp ./video-exception-backup.json node_modules/nodebb-plugin-video-exception/config.json
 ./nodebb build
 ./nodebb start
@@ -31,7 +31,7 @@ cp ./video-exception-backup.json node_modules/nodebb-plugin-video-exception/conf
 ## התקנה חדשה
 
 ```bash
-npm install "git+https://github.com/mhotjrubho/nodebb-plugin-video-exception.git#v1.3.0" --save
+npm install "git+https://github.com/mhotjrubho/nodebb-plugin-video-exception.git#v1.3.1" --save
 ./nodebb activate nodebb-plugin-video-exception
 ./nodebb build
 ./nodebb restart
@@ -45,6 +45,12 @@ npm install "git+https://github.com/mhotjrubho/nodebb-plugin-video-exception.git
 
 ## שינויים
 
+### 1.3.1
+
+- הוחזר העיצוב של עמוד הניהול מגרסה 1.2.0: כרטיסי הסיכום, כפתור הרענון, חיוויי הטעינה וההסברים.
+- הגדרת הסיומות עברה לכפתורי הפעלה וכיבוי.
+- תוקן: בכניסה חוזרת לעמוד בלי טעינה מלאה, הרשימות נשארו ריקות.
+
 ### 1.3.0
 
 - תוקן: כשהפורום עובד עם רשימת סיומות חסומות בלבד, משתמש מורשה לא יכול היה להעלות תמונות וקבצים אחרים.
@@ -53,4 +59,4 @@ npm install "git+https://github.com/mhotjrubho/nodebb-plugin-video-exception.git
 - תוקן: שינוי שם של קבוצה מורשית ביטל את ההרשאה בשקט.
 - חדש: עריכת סיומות הווידאו מעמוד הניהול.
 - חדש: פעולות ניהול נרשמות ביומן השרת.
-- עמוד ניהול חדש, תאימות מוצהרת ל־NodeBB 4.17 ובדיקות אוטומטיות.
+- תאימות מוצהרת ל־NodeBB 4.17 ובדיקות אוטומטיות.
